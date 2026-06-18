@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Lambda zips (gerados no deploy)
+*.zip
+
+# IDE
+.vscode/
+
+# Kiro internal
+.kiro/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# CloudFormation packaged (gerado no deploy)
+infra/packaged-template.yaml

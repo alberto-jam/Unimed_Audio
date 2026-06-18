@@ -1,0 +1,408 @@
+/* === Unimed BH — Consulta de Gravações === */
+
+/* Reset & Base */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --green-900: #00401a;
+  --green-800: #00602a;
+  --green-700: #00753a;
+  --green-600: #008a42;
+  --green-500: #00a84e;
+  --green-400: #33b96f;
+  --green-300: #66cb91;
+  --green-200: #99ddb3;
+  --green-100: #cceed9;
+  --green-50:  #e6f7ec;
+  --white: #ffffff;
+  --gray-50:  #f8faf9;
+  --gray-100: #f1f5f2;
+  --gray-200: #e2e8e4;
+  --gray-300: #c8d1cb;
+  --gray-500: #6b7c70;
+  --gray-700: #374840;
+  --gray-900: #1a2b20;
+  --red-600: #dc2626;
+  --red-50:  #fef2f2;
+  --red-200: #fecaca;
+}
+
+body {
+  font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+  color: var(--gray-900);
+  background-color: var(--gray-50);
+  padding: 0;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Header */
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 32px;
+  background: linear-gradient(135deg, var(--green-800), var(--green-600));
+  color: var(--white);
+  box-shadow: 0 2px 8px rgba(0, 64, 26, 0.15);
+}
+
+.logo {
+  height: 40px;
+  width: auto;
+  object-fit: contain;
+}
+
+.page-header h1 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Content wrapper */
+.search-form,
+.error-message,
+.results-container {
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 32px;
+  padding-right: 32px;
+}
+
+/* Search Form */
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 28px;
+  margin-bottom: 24px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--gray-500);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+input[type="datetime-local"] {
+  padding: 9px 12px;
+  font-size: 0.9rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--gray-900);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+input[type="datetime-local"]:focus {
+  outline: none;
+  border-color: var(--green-500);
+  box-shadow: 0 0 0 3px rgba(0, 168, 78, 0.15);
+}
+
+/* Button */
+#btn-pesquisar {
+  padding: 9px 28px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--white);
+  background-color: var(--green-600);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+  min-width: 140px;
+}
+
+#btn-pesquisar:hover {
+  background-color: var(--green-700);
+}
+
+#btn-pesquisar:active {
+  background-color: var(--green-800);
+  transform: scale(0.98);
+}
+
+#btn-pesquisar:disabled {
+  background-color: var(--gray-300);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Error Message */
+.error-message {
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+  color: var(--red-600);
+  background-color: var(--red-50);
+  border: 1px solid var(--red-200);
+  border-radius: 6px;
+}
+
+/* Results Table */
+.results-container {
+  overflow-x: auto;
+  margin-bottom: 32px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+thead {
+  background: linear-gradient(180deg, var(--green-50), var(--green-100));
+}
+
+th {
+  text-align: left;
+  padding: 11px 14px;
+  font-weight: 600;
+  color: var(--green-900);
+  border-bottom: 2px solid var(--green-200);
+  white-space: nowrap;
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s;
+}
+
+th.sortable:hover {
+  background-color: var(--green-200);
+}
+
+.sort-icon {
+  font-size: 0.7rem;
+  opacity: 0.4;
+  margin-left: 4px;
+}
+
+.sort-icon::after {
+  content: "▲▼";
+}
+
+th.sort-asc .sort-icon {
+  opacity: 1;
+}
+
+th.sort-asc .sort-icon::after {
+  content: "▲";
+}
+
+th.sort-desc .sort-icon {
+  opacity: 1;
+}
+
+th.sort-desc .sort-icon::after {
+  content: "▼";
+}
+
+td {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--gray-200);
+  color: var(--gray-700);
+}
+
+tbody tr:nth-child(even) {
+  background-color: var(--gray-100);
+}
+
+tbody tr:hover {
+  background-color: var(--green-50);
+}
+
+/* Download Links */
+.download-link {
+  color: var(--green-700);
+  text-decoration: none;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.download-link:hover {
+  text-decoration: underline;
+  color: var(--green-900);
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+  .page-header {
+    padding: 12px 16px;
+  }
+
+  .logo {
+    height: 32px;
+  }
+
+  .page-header h1 {
+    font-size: 1.1rem;
+  }
+
+  .search-form,
+  .error-message,
+  .results-container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .search-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #btn-pesquisar {
+    width: 100%;
+  }
+}
+
+/* Logout Button */
+.btn-logout {
+  margin-left: auto;
+  padding: 6px 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--white);
+  background-color: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.btn-logout:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+  border-color: var(--white);
+}
+
+
+/* Text Input (atendente filter) */
+input[type="text"] {
+  padding: 9px 12px;
+  font-size: 0.9rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--gray-900);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+input[type="text"]:focus {
+  outline: none;
+  border-color: var(--green-500);
+  box-shadow: 0 0 0 3px rgba(0, 168, 78, 0.15);
+}
+
+/* Success Message */
+.success-message {
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+  color: var(--green-800);
+  background-color: var(--green-50);
+  border: 1px solid var(--green-200);
+  border-radius: 6px;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 32px;
+  padding-right: 32px;
+}
+
+/* Admin Panel */
+.admin-panel {
+  max-width: 1200px;
+  margin: 0 auto 24px;
+  padding: 20px 32px;
+  background: var(--white);
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+}
+
+.admin-panel h2 {
+  font-size: 1.1rem;
+  color: var(--green-800);
+  margin-bottom: 16px;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.admin-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.admin-form input[type="text"],
+.admin-form input[type="password"] {
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  border: 1px solid var(--gray-300);
+  border-radius: 6px;
+  width: 180px;
+}
+
+.btn-admin {
+  padding: 8px 16px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--white);
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-add { background-color: var(--green-600); }
+.btn-add:hover { background-color: var(--green-700); }
+.btn-change { background-color: #d97706; }
+.btn-change:hover { background-color: #b45309; }
+.btn-delete { background-color: var(--red-600); }
+.btn-delete:hover { background-color: #b91c1c; }
+.btn-list { background-color: var(--gray-500); }
+.btn-list:hover { background-color: var(--gray-700); }
+
+.admin-users ul {
+  list-style: none;
+  margin-top: 8px;
+}
+
+.admin-users li {
+  padding: 4px 0;
+  font-size: 0.85rem;
+  color: var(--gray-700);
+}
+
+.user-status {
+  font-size: 0.75rem;
+  color: var(--gray-500);
+}

@@ -1,0 +1,86 @@
+STACKS CLOUDFORMATION
+
+DEV — create-stack
+------------------
+aws cloudformation create-stack \
+  --stack-name UNIMED-AudioRecorder-dev \
+  --template-body file://infra/template.yaml \
+  --parameters file://infra/params/dev-params.json \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+DEV — update-stack
+------------------
+aws cloudformation update-stack \
+  --stack-name UNIMED-AudioRecorder-dev \
+  --template-body file://infra/template.yaml \
+  --parameters file://infra/params/dev-params.json \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+HML — create-stack
+------------------
+aws cloudformation create-stack \
+  --stack-name UNIMED-AudioRecorder-hml \
+  --template-body file://infra/template.yaml \
+  --parameters file://infra/params/hml-params.json \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+HML — update-stack
+------------------
+aws cloudformation update-stack \
+  --stack-name UNIMED-AudioRecorder-hml \
+  --template-body file://infra/template.yaml \
+  --parameters file://infra/params/hml-params.json \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+PRD — create-stack
+------------------
+aws cloudformation create-stack \
+  --stack-name UNIMED-AudioRecorder-prd \
+  --template-body file://infra/template.yaml \
+  --parameters file://infra/params/prd-params.json \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+PRD — update-stack
+------------------
+aws cloudformation update-stack \
+  --stack-name UNIMED-AudioRecorder-prd \
+  --template-body file://infra/template.yaml \
+  --parameters file://infra/params/prd-params.json \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+DESCRIBE STACK EVENTS
+---------------------
+aws cloudformation describe-stack-events \
+  --stack-name UNIMED-AudioRecorder-dev \
+  --region us-east-1
+
+=============================================================
+
+Para empacotar Lambdas antes do deploy
+--------------------------------------
+
+aws cloudformation package \
+  --template-file infra/template.yaml \
+  --s3-bucket unimed-audiorecorder-dev-artifacts \
+  --output-template-file infra/packaged-template.yaml \
+  --region us-east-1
+
+Depois:
+
+aws cloudformation deploy \
+  --stack-name UNIMED-AudioRecorder-dev \
+  --template-file infra/packaged-template.yaml \
+  --parameter-overrides file://infra/params/dev-params.json \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+
+O fluxo mais correto para Lambda + artefatos costuma ser:
+---------------------------------------------------------
+package
+deploy

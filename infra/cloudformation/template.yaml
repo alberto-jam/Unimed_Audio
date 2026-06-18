@@ -1,0 +1,615 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Projeto consulta e download de gravacoes via Athena e S3 com autenticacao Cognito
+
+Parameters:
+  Client:
+    Type: String
+    Default: UNIMED
+  Project:
+    Type: String
+    Default: AudioRecorder
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - hml
+      - prd
+  Author:
+    Type: String
+    Default: Alberto Moreira
+  FrontendBucketName:
+    Type: String
+    Description: Nome do bucket do site estatico
+  LambdaArtifactsBucket:
+    Type: String
+    Description: Bucket onde estao os zips das Lambdas
+  ConsultaLambdaZipKey:
+    Type: String
+    Default: lambda_consulta.zip
+  DownloadLambdaZipKey:
+    Type: String
+    Default: lambda_download.zip
+  PreAuthLambdaZipKey:
+    Type: String
+    Default: lambda_pre_auth.zip
+  AdminLambdaZipKey:
+    Type: String
+    Default: lambda_admin.zip
+  AthenaDatabase:
+    Type: String
+    Default: metadata_database
+  AthenaTable:
+    Type: String
+    Default: tb_audio_recorder
+  AthenaWorkGroup:
+    Type: String
+    Default: primary
+  AthenaResultsBucket:
+    Type: String
+    Description: Bucket para resultados do Athena
+  RecordingsBucket:
+    Type: String
+    Default: gravacoes-tel-recordings-dev
+  RecordingsPrefix:
+    Type: String
+    Default: raw-files
+
+Resources:
+
+  # ========== S3 Frontend ==========
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref FrontendBucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  # ========== CloudFront ==========
+  CloudFrontOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${Project}-${Environment}-oac'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt CloudFrontOAC.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: none
+          Compress: true
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontServicePrincipal
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${FrontendBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
+
+  # ========== IAM Roles ==========
+  ConsultaLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Project}-${Environment}-consulta-lambda-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: AthenaQueryPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - athena:StartQueryExecution
+                  - athena:GetQueryExecution
+                  - athena:GetQueryResults
+                  - athena:GetWorkGroup
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetDatabases
+                  - glue:GetTable
+                  - glue:GetTables
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                  - s3:ListBucket
+                Resource: !Sub 'arn:aws:s3:::${AthenaResultsBucket}'
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub 'arn:aws:s3:::${AthenaResultsBucket}/*'
+              - Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                  - s3:ListBucket
+                Resource: !Sub 'arn:aws:s3:::${RecordingsBucket}'
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub 'arn:aws:s3:::${RecordingsBucket}/*'
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  DownloadLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Project}-${Environment}-download-lambda-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DownloadS3Policy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:HeadObject
+                Resource: !Sub 'arn:aws:s3:::${RecordingsBucket}/${RecordingsPrefix}/*'
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  PreAuthLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Project}-${Environment}-pre-auth-lambda-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: IAMGetUserPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - iam:GetUser
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:user/*'
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  # ========== Lambda Functions ==========
+  ConsultaLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${Project}-${Environment}-consulta-athena'
+      Runtime: python3.13
+      Handler: handler.handler
+      Role: !GetAtt ConsultaLambdaRole.Arn
+      Timeout: 90
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref LambdaArtifactsBucket
+        S3Key: !Ref ConsultaLambdaZipKey
+      Environment:
+        Variables:
+          ATHENA_DATABASE: !Ref AthenaDatabase
+          ATHENA_TABLE: !Ref AthenaTable
+          ATHENA_WORKGROUP: !Ref AthenaWorkGroup
+          ATHENA_OUTPUT_LOCATION: !Sub 's3://${AthenaResultsBucket}/results/'
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  DownloadLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${Project}-${Environment}-download-gravacao'
+      Runtime: python3.13
+      Handler: handler.handler
+      Role: !GetAtt DownloadLambdaRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref LambdaArtifactsBucket
+        S3Key: !Ref DownloadLambdaZipKey
+      Environment:
+        Variables:
+          RECORDINGS_BUCKET: !Ref RecordingsBucket
+          RECORDINGS_PREFIX: !Ref RecordingsPrefix
+          PRESIGNED_EXPIRATION_SECONDS: '600'
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  PreAuthLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${Project}-${Environment}-pre-auth'
+      Runtime: python3.13
+      Handler: handler.handler
+      Role: !GetAtt PreAuthLambdaRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      Code:
+        S3Bucket: !Ref LambdaArtifactsBucket
+        S3Key: !Ref PreAuthLambdaZipKey
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  # ========== Cognito ==========
+  CognitoUserPool:
+    Type: AWS::Cognito::UserPool
+    DependsOn: PreAuthLambda
+    Properties:
+      UserPoolName: !Sub '${Project}-${Environment}-user-pool'
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      LambdaConfig:
+        PreAuthentication: !GetAtt PreAuthLambda.Arn
+      UserPoolTags:
+        Cliente: !Ref Client
+        Projeto: !Ref Project
+        Ambiente: !Ref Environment
+        Autor: !Ref Author
+
+  PreAuthLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !GetAtt PreAuthLambda.Arn
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt CognitoUserPool.Arn
+
+  CognitoAppClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub '${Project}-${Environment}-app-client'
+      UserPoolId: !Ref CognitoUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        RefreshToken: days
+
+  AdminLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${Project}-${Environment}-admin-lambda-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: CognitoAdminPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminCreateUser
+                  - cognito-idp:AdminDeleteUser
+                  - cognito-idp:AdminSetUserPassword
+                  - cognito-idp:ListUsers
+                Resource: !Sub 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*'
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  AdminLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${Project}-${Environment}-admin'
+      Runtime: python3.13
+      Handler: handler.handler
+      Role: !GetAtt AdminLambdaRole.Arn
+      Timeout: 30
+      MemorySize: 128
+      Code:
+        S3Bucket: !Ref LambdaArtifactsBucket
+        S3Key: !Ref AdminLambdaZipKey
+      Environment:
+        Variables:
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPool
+          ADMIN_USERNAME: unimed_admin
+      Tags:
+        - Key: Cliente
+          Value: !Ref Client
+        - Key: Projeto
+          Value: !Ref Project
+        - Key: Ambiente
+          Value: !Ref Environment
+        - Key: Autor
+          Value: !Ref Author
+
+  # ========== API Gateway ==========
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${Project}-${Environment}-api'
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+      Tags:
+        Cliente: !Ref Client
+        Projeto: !Ref Project
+        Ambiente: !Ref Environment
+        Autor: !Ref Author
+
+  JwtAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    DependsOn:
+      - CognitoUserPool
+      - CognitoAppClient
+    Properties:
+      ApiId: !Ref HttpApi
+      AuthorizerType: JWT
+      IdentitySource:
+        - '$request.header.Authorization'
+      Name: !Sub '${Project}-${Environment}-jwt-authorizer'
+      JwtConfiguration:
+        Issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPool}'
+        Audience:
+          - !Ref CognitoAppClient
+
+  ConsultaIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ConsultaLambda.Arn
+      PayloadFormatVersion: '2.0'
+
+  DownloadIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt DownloadLambda.Arn
+      PayloadFormatVersion: '2.0'
+
+  ConsultaRoute:
+    Type: AWS::ApiGatewayV2::Route
+    DependsOn: JwtAuthorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /api/consultar'
+      Target: !Sub 'integrations/${ConsultaIntegration}'
+      AuthorizerId: !Ref JwtAuthorizer
+      AuthorizationType: JWT
+
+  DownloadRoute:
+    Type: AWS::ApiGatewayV2::Route
+    DependsOn: JwtAuthorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'GET /api/download'
+      Target: !Sub 'integrations/${DownloadIntegration}'
+      AuthorizerId: !Ref JwtAuthorizer
+      AuthorizationType: JWT
+
+  AdminIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt AdminLambda.Arn
+      PayloadFormatVersion: '2.0'
+
+  AdminRouteGet:
+    Type: AWS::ApiGatewayV2::Route
+    DependsOn: JwtAuthorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'GET /api/admin/users'
+      Target: !Sub 'integrations/${AdminIntegration}'
+      AuthorizerId: !Ref JwtAuthorizer
+      AuthorizationType: JWT
+
+  AdminRoutePost:
+    Type: AWS::ApiGatewayV2::Route
+    DependsOn: JwtAuthorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: 'POST /api/admin/users'
+      Target: !Sub 'integrations/${AdminIntegration}'
+      AuthorizerId: !Ref JwtAuthorizer
+      AuthorizationType: JWT
+
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        DetailedMetricsEnabled: true
+
+  ConsultaLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ConsultaLambda
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*/api/consultar'
+
+  DownloadLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref DownloadLambda
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*/api/download'
+
+  AdminLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AdminLambda
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*/api/admin/users'
+
+Outputs:
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  CloudFrontURL:
+    Value: !Sub 'https://${CloudFrontDistribution.DomainName}'
+  CloudFrontDistributionId:
+    Value: !Ref CloudFrontDistribution
+  ApiBaseUrl:
+    Value: !GetAtt HttpApi.ApiEndpoint
+  ConsultaLambdaName:
+    Value: !Ref ConsultaLambda
+  DownloadLambdaName:
+    Value: !Ref DownloadLambda
+  CognitoUserPoolId:
+    Value: !Ref CognitoUserPool
+  CognitoAppClientId:
+    Value: !Ref CognitoAppClient
+  PreAuthLambdaName:
+    Value: !Ref PreAuthLambda
+  AdminLambdaName:
+    Value: !Ref AdminLambda

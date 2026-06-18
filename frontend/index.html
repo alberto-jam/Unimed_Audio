@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Consulta de Gravações — Unimed BH</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="page-header">
+    <img src="images/logotipo-unimed-bh.png" alt="Unimed BH" class="logo">
+    <h1>Consulta de Gravações</h1>
+    <button type="button" id="btn-logout" class="btn-logout">Sair</button>
+  </header>
+
+  <div class="search-form">
+    <div class="form-group">
+      <label for="data-inicial">Data Inicial</label>
+      <input type="datetime-local" id="data-inicial">
+    </div>
+    <div class="form-group">
+      <label for="data-final">Data Final</label>
+      <input type="datetime-local" id="data-final">
+    </div>
+    <div class="form-group">
+      <label for="atendente-filtro">Atendente</label>
+      <input type="text" id="atendente-filtro" placeholder="Nome parcial ou completo">
+    </div>
+    <button type="button" id="btn-pesquisar">Pesquisar</button>
+  </div>
+
+  <div id="error-message" class="error-message" style="display:none;"></div>
+  <div id="success-message" class="success-message" style="display:none;"></div>
+
+  <!-- Admin Panel — visible only for unimed_admin -->
+  <div id="admin-panel" class="admin-panel" style="display:none;">
+    <h2>Gerenciar Usuários</h2>
+    <div class="admin-actions">
+      <div class="admin-form">
+        <input type="text" id="admin-username" placeholder="Username">
+        <input type="password" id="admin-password" placeholder="Senha">
+        <button type="button" id="btn-add-user" class="btn-admin btn-add">Criar Usuário</button>
+        <button type="button" id="btn-change-pwd" class="btn-admin btn-change">Alterar Senha</button>
+        <button type="button" id="btn-delete-user" class="btn-admin btn-delete">Excluir Usuário</button>
+      </div>
+      <div class="admin-users">
+        <button type="button" id="btn-list-users" class="btn-admin btn-list">Listar Usuários</button>
+        <div id="users-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="results-container">
+    <table id="results-table">
+      <thead>
+        <tr>
+          <th data-col="atendente" class="sortable">Atendente <span class="sort-icon"></span></th>
+          <th data-col="telefone" class="sortable">Telefone <span class="sort-icon"></span></th>
+          <th data-col="inicio_gravacao" class="sortable">Início Gravação <span class="sort-icon"></span></th>
+          <th data-col="fim_gravacao" class="sortable">Fim Gravação <span class="sort-icon"></span></th>
+          <th data-col="arquivo_gravacao" class="sortable">Arquivo <span class="sort-icon"></span></th>
+          <th data-col="duracao" class="sortable">Duração <span class="sort-icon"></span></th>
+          <th>Ação</th>
+        </tr>
+      </thead>
+      <tbody id="results-body"></tbody>
+    </table>
+  </div>
+
+  <script src="auth.js"></script>
+  <script src="api.js"></script>
+  <script src="grid.js"></script>
+  <script src="admin.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

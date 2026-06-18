@@ -1,0 +1,16 @@
+[
+  {"ParameterKey": "Client", "ParameterValue": "UNIMED"},
+  {"ParameterKey": "Project", "ParameterValue": "AudioRecorder"},
+  {"ParameterKey": "Environment", "ParameterValue": "dev"},
+  {"ParameterKey": "Author", "ParameterValue": "Alberto Moreira"},
+  {"ParameterKey": "FrontendBucketName", "ParameterValue": "unimed-audiorecorder-dev-frontend"},
+  {"ParameterKey": "LambdaArtifactsBucket", "ParameterValue": "unimed-audiorecorder-dev-artifacts"},
+  {"ParameterKey": "ConsultaLambdaZipKey", "ParameterValue": "lambda_consulta.zip"},
+  {"ParameterKey": "DownloadLambdaZipKey", "ParameterValue": "lambda_download.zip"},
+  {"ParameterKey": "AthenaDatabase", "ParameterValue": "metadata_database"},
+  {"ParameterKey": "AthenaTable", "ParameterValue": "tb_audio_recorder"},
+  {"ParameterKey": "AthenaWorkGroup", "ParameterValue": "primary"},
+  {"ParameterKey": "AthenaResultsBucket", "ParameterValue": "unimed-audiorecorder-dev-athena-results"},
+  {"ParameterKey": "RecordingsBucket", "ParameterValue": "gravacoes-tel-recordings-dev"},
+  {"ParameterKey": "RecordingsPrefix", "ParameterValue": "raw-files"}
+]
